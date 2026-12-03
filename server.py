@@ -50,9 +50,21 @@ def find_matching_items(query, records):
 def records_or_error():
     try:
         return get_records(), None
-    except (requests.RequestException, RuntimeError, ValueError, KeyError):
+
+    except (
+        requests.RequestException,
+        RuntimeError,
+        ValueError,
+        KeyError
+    ) as error:
+        app.logger.error(
+            "Airtable loading failed [%s]: %s",
+            type(error).__name__,
+            error
+        )
+
         return None, (jsonify({
-            'error': 'Recycling information is temporarily unavailable.'
+            "error": "Recycling information is temporarily unavailable."
         }), 503)
 
     
