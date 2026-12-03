@@ -256,3 +256,210 @@ the Python code, and write this README.
 The prototype also uses Gemini to explain selected records. The data
 and generated explanations still need review before being relied on
 for real disposal decisions.
+# Recycling Assistant
+
+Recycling Assistant helps users find disposal guidance for household items. Users type an item, confirm the suggested match, select its condition, and receive instructions supported by a source.
+
+The current guidance focuses on Normal, Illinois. It does not automatically apply to Bloomington, other cities, or every apartment collection service.
+
+## Live Website
+
+https://recycling-assistant-w8nc.onrender.com
+
+The website is hosted on Render. Visitors only need a browser and do not need to install Python or provide API keys.
+
+## Current Features
+
+- Search by item name or alias.
+- Use Gemini to suggest existing database items when regular search finds no match.
+- Confirm the intended item before continuing.
+- Select the condition that matches the item.
+- Display a short explanation, recycling category, stored instructions, and sources.
+- Keep stored guidance available if the AI explanation fails.
+- Show one step at a time in a single card.
+- Start another search using the “Enter another item” button.
+
+## How It Works
+
+1. The user enters an item, such as “Coke can.”
+2. Python searches the item names and aliases in the loaded Airtable records.
+3. If regular search finds nothing, Gemini suggests possible matches from the existing item catalog.
+4. Python checks that the suggested IDs belong to real catalog items.
+5. The user confirms an item and selects its condition.
+6. Python retrieves the matching database record.
+7. Gemini turns the stored information into a short explanation.
+8. The website displays the explanation, category, stored instructions, and sources.
+
+AI matching and AI explanation are separate tasks. The matching task identifies possible items. The explanation task describes the selected record’s guidance.
+
+The AI does not automatically add items or change Airtable records.
+
+## Dataset and Data Design
+
+Airtable is the working database. The updated base contains approximately 800 records. Records represent item-condition examples, so this is not necessarily 800 unique items.
+
+The working fields are:
+
+| Field | Purpose |
+|---|---|
+| Item | General item name |
+| Aliases | Alternative names, separated by semicolons |
+| Condition | The state of the item |
+| Category | Its stored recycling classification |
+| Instructions | Preparation or disposal steps |
+| Source | Supporting source links |
+
+An item can have multiple condition records. The search displays each exact item name once, then shows its available conditions.
+
+Category and source fields can contain text or links to the separate Categories and Sources tables. The loader converts linked records into readable values.
+
+The three categories are:
+
+- Recyclable
+- Recyclable after preparation
+- Not accepted in recycling
+
+“Not accepted in recycling” does not automatically mean trash. Some items require special disposal.
+
+## Sources and Data Preparation
+
+Main local sources include:
+
+- https://www.normalil.gov/482/Recyclable-Items
+- https://www.normalil.gov/483/Non-Recyclable-Items
+
+The examples were created from recycling guidance, not collected from residents.
+
+The original 200-row dataset was checked for missing values and duplicate item-condition pairs. Those checks found no issues in that version. They do not establish the quality of every record in the expanded Airtable base.
+
+The current loader trims text, checks required fields, resolves linked category and source records, and reads all pages returned by Airtable.
+
+California guidance was compared earlier in development. California rules do not determine what is accepted in Normal, Illinois.
+
+## Architecture and Persistence
+
+- HTML, CSS, and JavaScript provide the browser interface.
+- Flask handles search, condition, and guidance requests.
+- Waitress serves the Flask application.
+- Airtable stores the recycling records.
+- Gemini handles fallback item identification and explanations.
+- Render hosts the website and backend.
+- GitHub stores the code and documentation.
+
+Airtable records persist independently of the web server. The backend caches a successfully loaded data snapshot in memory for each server process. Restarting or redeploying the service refreshes that snapshot.
+
+The current version does not cache generated AI answers.
+
+## RAG Approach
+
+This project uses structured retrieval to support generation. Python retrieves a selected Airtable record, and Gemini generates an explanation from that information.
+
+The current implementation does not use embeddings, chunking, or a vector database. Its search uses names, aliases, and an AI matching fallback.
+
+Caching Airtable records in Python is different from caching knowledge in the AI model’s context.
+
+## Main Files
+
+- `server.py`: Flask routes, search logic, and stored-record selection.
+- `airtable_data.py`: Airtable connection, pagination, validation, and linked-field conversion.
+- `ai_response.py`: Gemini requests, item suggestions, and explanations.
+- `templates/index.html`: The website interface.
+- `requirements.txt`: Python dependencies.
+- `app.py`: Earlier terminal prototype.
+
+## Run Locally
+
+From the project folder, create a virtual environment:
+
+```powershell
+python -m venv .venv
+```
+
+Install the dependencies:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Create a private `.env` file in the project folder:
+
+```dotenv
+AIRTABLE_TOKEN=your_airtable_token
+AIRTABLE_BASE_ID=your_base_id
+AIRTABLE_TABLE_NAME=Recycling Items
+GEMINI_API_KEY=your_gemini_key
+```
+
+`AIRTABLE_TABLE_NAME` must match the table tab inside Airtable, not the overall base title.
+
+The Airtable token needs permission to read records in the selected base. For linked fields, the loader expects:
+
+- `Categories` with a `Category Name` field.
+- `Sources` with a `Website URL` field.
+
+The model can optionally be configured using `GEMINI_MODEL`. Otherwise, the code uses its default model. Availability and usage limits depend on the Gemini account.
+
+Start the website:
+
+```powershell
+.\.venv\Scripts\python.exe -m waitress --host=127.0.0.1 --port=5000 server:app
+```
+
+Open http://127.0.0.1:5000.
+
+Some existing environments use `.venv\bin\python.exe` instead of `.venv\Scripts\python.exe`. Use the path that exists on your computer.
+
+Never commit `.env` or private credentials to GitHub.
+
+## Render Deployment
+
+The Render service uses:
+
+Build command:
+
+```text
+pip install -r requirements.txt
+```
+
+Start command:
+
+```text
+python -m waitress --host=0.0.0.0 --port=$PORT server:app
+```
+
+The repository root is the service root. Keep `index.html` inside `templates`.
+
+Set the Airtable and Gemini environment variables privately in Render. A laptop’s `.env` does not transfer through GitHub.
+
+## Testing and Limitations
+
+The deployed website has been checked through item identification, confirmation, condition selection, and final guidance. A Coke-can search successfully used the AI fallback.
+
+These checks are not a complete accuracy evaluation.
+
+Current limitations include:
+
+- Guidance depends on the accuracy and coverage of the database.
+- AI can suggest the wrong existing item.
+- Ambiguous descriptions still need user confirmation.
+- Similar database entries can produce overlapping suggestions.
+- Unknown items may receive no match.
+- AI requests add response time and use API quota.
+- Airtable or Gemini failures can interrupt parts of the flow.
+- Local collection rules can change.
+- The expanded dataset still needs review for overlapping items and rule accuracy.
+
+Rejecting unknown AI IDs prevents invented database entries, but it does not prove that a suggested match is correct.
+
+## Planned Improvements
+
+- Consolidate overlapping item names and expand useful aliases.
+- Evaluate matching and explanation accuracy across more examples.
+- Add collection-program coverage with separate local rules.
+- Support reviewed suggestions for missing database items.
+
+## AI Assistance
+
+AI helped create example data, develop and troubleshoot code, and write documentation.
+
+The application also uses Gemini for fallback item matching and explanations. The project’s data and generated answers still require review.
