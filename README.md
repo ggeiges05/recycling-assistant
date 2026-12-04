@@ -460,6 +460,6 @@ Rejecting unknown AI IDs prevents invented database entries, but it does not pro
 
 ## AI Assistance
 
-AI helped create example data, develop and troubleshoot code, and write documentation.
+AI helped create example data and troubleshoot code.
 
-The application also uses Gemini for fallback item matching and explanations. The project’s data and generated answers still require review.
+The application also uses Gemini for fallback item matching and explanations.
